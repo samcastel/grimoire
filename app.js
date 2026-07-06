@@ -3,6 +3,10 @@ const app = express();
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
 dotenv.config();
+const userRouter = require("./routes/user");
+const bookRouter = require("./routes/book");
+
+app.use(express.json());
 
 mongoose.connect(process.env.MONGOURI)
   .then(() => console.log('Connexion à MongoDB réussie !'))
@@ -17,6 +21,9 @@ app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   next();
 });
+
+app.use("/api/auth", userRouter);
+app.use("/api/books", bookRouter);
 
 module.exports = app;
 

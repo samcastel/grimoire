@@ -1,0 +1,24 @@
+const multer = require("multer");
+
+const MIME_TYPES = {
+    "image/jpg": "jpg",
+    "image/jpeg": "jpg",
+    "image/png": "png"
+};
+
+const storage = multer.diskStorage({
+    destination: (req, file, callback) => {
+        callback(null, "images")
+    },
+    filename: (req, file, callback) => {
+        const name = file.originalname.replace(/[\s//]/g, "_");
+        const extension = MIME_TYPES[file.mimetype];
+        if(extension){
+            callback(null, name + Date.now() + "." + extension);
+        } else{
+            callback(new Error("Extension non supportée"));
+        }
+    }
+});
+
+module.exports = multer({ storage }).single("image");
