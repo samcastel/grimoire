@@ -1,12 +1,17 @@
+const book = require("../models/book");
 const Book = require("../models/book");
+const fs = require("fs");
 
 exports.createBook = async(req, res) => {
     try {
-        console.log(req.body);
         const bookObject = JSON.parse(req.body.book);
+        if(!(Number.isInteger(bookObject.ratings[0].grade) && bookObject.ratings[0].grade > 0 && bookObject.ratings[0].grade <= 5)){
+          return res.status(400).json({message: "Note incorrecte"});
+        }
         const book = new Book({
           ...bookObject,
           userId: req.auth.userId,
+          imageUrl: `${req.protocol}://${req.get("host")}/images/${req.file.filename}`,
           ratings: [
             {
               userId: req.auth.userId,
@@ -35,7 +40,11 @@ exports.getAllBooks = async(req, res) => {
 
 exports.getOneBook = async(req, res) => {
     try {
-        res.status(201).send({message: `Résultat pour ${title}`});
+        const book = await Book.findOne({_id: req.params.id});
+        if(!book){
+          return res.status(404).json({message: "Livre introuvable"});
+        }
+        res.status(200).send(book);
     } catch (e) {
         console.error(e);
         res.status(500).send();
@@ -44,7 +53,28 @@ exports.getOneBook = async(req, res) => {
 
 exports.updateBook = async(req, res) => {
     try {
-        res.status(201).send({message: `La mise à jour de ${title} a bien été enregistrée`});
+        const bookObject = req.file ? {
+        ...JSON.parse(req.body.book),
+        imageUrl: `${req.protocol}://${req.get("host")}/images/${req.file.filename}`
+        } : { ...req.body };
+        const book = await Book.findById(req.params.id);
+        if(!book){
+          return res.status(404).json({message: "Livre introuvable"});
+        }
+        if(req.auth.userId !== book.userId.toString()){
+          return res.status(403).json({message: "Non autorisé"});
+        }
+        if(!req.file){
+          delete bookObject.imageUrl;
+        }
+        await Book.updateOne({_id: book._id}, {
+          ...bookObject,
+          userId: book.userId,
+          averageRating: book.averageRating,
+          ratings: book.ratings,
+          _id: book._id
+         });
+        res.status(201).send({message: `La mise à jour de ${book.title} a bien été enregistrée`});
     } catch (e) {
         console.error(e);
         res.status(500).send();
@@ -53,7 +83,17 @@ exports.updateBook = async(req, res) => {
 
 exports.deleteBook = async(req, res) => {
     try {
-        res.status(201).send({message: `${title} a bien été supprimé`});
+        const book = await Book.findOne({_id: req.params.id});
+        if(!book){
+          return res.status(404).json({message: "Livre introuvable"});
+        }
+        if(req.auth.userId !== book.userId.toString()){
+          return res.status(403).json({message: "Non autorisé"});
+        }
+        fs.unlinkSync(book.imageUrl.replace(`${req.protocol}://${req.get("host")}/`, ""));
+        await Book.deleteOne({_id: req.params.id});
+
+        res.status(201).send({message: `${book.title} a bien été supprimé`});
     } catch (e) {
         console.error(e);
         res.status(500).send();
@@ -62,7 +102,29 @@ exports.deleteBook = async(req, res) => {
 
 exports.rateBook = async(req, res) => {
     try {
-        res.status(201).send({message: `Évaluez ${title}: `});
+        const book = await Book.findOne({_id: req.params.id});
+        if(!book){
+          return res.status(404).json({message: "Livre introuvable"});
+        }
+        const userGrade = book.ratings.find((rating) => {
+          if(rating.userId.toString() === req.auth.userId){
+            return true;
+          } else {return false}
+        })
+        if(userGrade){
+          return res.status(403).json({message: "Vous avez déjà noté ce livre"})
+        }
+        if(!(Number.isInteger(req.body.rating) && req.body.rating > 0 && req.body.rating <= 5)){
+          return res.status(400).json({message: "Note incorrecte"});
+        }
+        book.ratings.push({
+          userId: req.auth.userId,
+          grade: req.body.rating
+        })
+        book.averageRating = book.ratings.reduce((somme, rating) => somme + rating.grade, 0)/book.ratings.length;
+        await book.save();
+       
+        res.status(201).send(book);
     } catch (e) {
         console.error(e);
         res.status(500).send();
@@ -71,85 +133,10 @@ exports.rateBook = async(req, res) => {
 
 exports.bestRating = async(req, res) => {
     try {
-        res.status(201).send({message: "Top 3 des évalutions"});
+        const books = await Book.find().sort({averageRating: -1}).limit(3);
+        res.status(200).send(books);
     } catch (e) {
         console.error(e);
         res.status(500).send();
     }
 };
-
-
-
-
-
-
-/*exports.createThing = (req, res, next) => {
-    console.log(req.body)
-    const thingObject = JSON.parse(req.body.thing);
-    delete thingObject._id;
-    delete thingObject._userId;
-    const thing = new Thing({
-      ...thingObject,
-      userId: req.auth.userId,
-      imageUrl: `${req.protocol}://${req.get("host")}/images/${req.file.filename}`
-    });
-
-    thing.save()
-    .then(() => { res.status(201).json({message: "Objet enregistré"}) })
-    .catch(error => { res.status(400).json({ error })});
-};
-
-exports.modifyThing = (req, res, next) => {
-  const thingObject = req.file ? {
-    ...JSON.parse(req.body.thing),
-    imageUrl: `${req.protocol}://${req.get("host")}/images/${req.file.filename}`
-  } : { ...req.body };
-
-  delete thingObject._userId;
-  Thing.findOne({_id: req.params.id})
-  .then((thing) => {
-    if(thing.userID != req.auth.userId){
-      res.status(401).json({ message: "Non-autorisé" });
-    } else{
-      Thing.updateOne({_id: req.params.id}, {...thingObject, _id: req.params.id})
-      .then(() => res.status(200).json({message: "Objet modifié"}))
-      .catch(error => res.status(401).json({ error }));
-    }
-  })
-  .catch((error) => {
-    res.status(400).json({ error });
-  });
-};
-
-exports.deleteThing = (req, res, next) => {
-  Thing.findOne({_id: req.params.id})
-  .then(thing => {
-    if(thing.userId != req.auth.userId){
-      res.status(401).json({ message: "Non-autorisé" });
-    }
-    else{
-      const filename = thing.imageUrl.split("/image/")[1];
-      fs.unlink(`image/${filename}`, () => {
-        Thing.deleteOne({_id: req.params.id})
-        .then(() => res.status(200).json({message: "Objet supprimé"}))
-        .catch(error => res.status(401).json({error}));
-      });
-    }
-  })
-  .catch(error => {
-    res.status(500).json({ error });
-  });
-};
-
-exports.getOneThing = (req, res, next) => {
-  Thing.findOne({_id: req.params.id})
-  .then(thing => res.status(200).json(thing))
-  .catch(error => res.status(404).json({error}));
-};
-
-exports.getAllThings = (req, res, next) => {
-  Thing.find()
-  .then(things => res.status(200).json(things))
-  .catch(error => res.status(400).json({error}));
-}
-*/

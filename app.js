@@ -5,8 +5,10 @@ const dotenv = require("dotenv");
 dotenv.config();
 const userRouter = require("./routes/user");
 const bookRouter = require("./routes/book");
+const path = require("path");
 
 app.use(express.json());
+app.use("/images", express.static(path.join(__dirname, "images")));
 
 mongoose.connect(process.env.MONGOURI)
   .then(() => console.log('Connexion à MongoDB réussie !'))

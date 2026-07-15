@@ -11,7 +11,7 @@ const storage = multer.diskStorage({
         callback(null, "images")
     },
     filename: (req, file, callback) => {
-        const name = file.originalname.replace(/[\s//]/g, "_");
+        const name = file.originalname.replace(/[\s//]/g, "_").split(".").slice(0, -1).join(".");
         const extension = MIME_TYPES[file.mimetype];
         if(extension){
             callback(null, name + Date.now() + "." + extension);
